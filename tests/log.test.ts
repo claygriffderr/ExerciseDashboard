@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { AI_PROMPT, buildExport, type ExportWorkoutRow } from "../src/lib/log/export";
+import { AI_PROMPT, amrapResults, buildExport, describeProgressionRule, type ExportWorkoutRow } from "../src/lib/log/export";
 import { resolveSet, toLog, workoutLogSchema } from "../src/lib/log/schema";
 
 const target = { reps: 5, repsMax: null, weight: 135, amrap: false, percent: 0.65 };
@@ -63,10 +63,13 @@ describe("JSON export", () => {
       title: "Deadlift day",
       phase: "main",
       weekNumber: 1,
+      cycle: 2,
       feeling: null,
       notes: null,
       programName: "Standard 5/3/1",
-      exercises: [{ name: "Deadlift", section: "MAIN", custom: false, equipment: "barbell", primaryMuscles: [], notes: null, sets: [set(1)] }],
+      exercises: [
+        { name: "Deadlift", section: "MAIN", custom: false, equipment: "barbell", primaryMuscles: [], notes: null, trainingMax: 300, sets: [set(1)] },
+      ],
     },
     {
       performedDate: "2026-11-16",
@@ -74,6 +77,7 @@ describe("JSON export", () => {
       title: "Squat day",
       phase: "main",
       weekNumber: 1,
+      cycle: 2,
       feeling: "GREAT",
       notes: "Slept well",
       programName: "Standard 5/3/1",
@@ -85,6 +89,7 @@ describe("JSON export", () => {
           equipment: "barbell",
           primaryMuscles: ["Quads"],
           notes: null,
+          trainingMax: 200,
           sets: [set(2, { isAmrap: true, actualReps: 9, actualWeight: 135, completed: true }), set(1, { actualReps: 5, actualWeight: 135, completed: true })],
         },
         {
@@ -94,11 +99,12 @@ describe("JSON export", () => {
           equipment: "other",
           primaryMuscles: [],
           notes: null,
+          trainingMax: null,
           sets: [{ ...set(1), targetReps: null, targetWeight: null, targetPercent: null, actualReps: 3, actualWeight: 90, completed: true }],
         },
       ],
     },
-    { performedDate: null, status: "PLANNED", title: "Bench day", phase: "main", weekNumber: 1, feeling: null, notes: null, programName: null, exercises: [] },
+    { performedDate: null, status: "PLANNED", title: "Bench day", phase: "main", weekNumber: 1, cycle: 2, feeling: null, notes: null, programName: null, exercises: [] },
   ];
   const out = buildExport({ exportedAt: new Date("2026-11-20T12:00:00Z"), from: null, to: null, plan: null, trainingMaxHistory: [], workouts: rows });
 
@@ -134,6 +140,44 @@ describe("JSON export", () => {
   it("describes itself for an AI reader", () => {
     assert.equal(out.units, "lb");
     assert.match(out.about, /trainingMax/);
-    assert.match(AI_PROMPT, /patterns/);
+    assert.equal(out.instructionsForAI, AI_PROMPT);
+    assert.match(AI_PROMPT, /amrapResults/);
+    assert.match(AI_PROMPT, /Numbers to enter/);
+    assert.match(AI_PROMPT, /never suggest a one-rep max test/);
+    assert.equal(out.workouts[0].cycle, 2);
+    assert.equal(out.workouts[0].exercises[0].trainingMax, 200);
+  });
+
+  it("sums up as-many-as-possible sets with an estimated max", () => {
+    assert.deepEqual(out.amrapResults, [
+      {
+        date: "2026-11-16",
+        cycle: 2,
+        week: 1,
+        lift: "Back squat",
+        weight: 135,
+        targetReps: 5,
+        repsDone: 9,
+        repsOverTarget: 4,
+        estimatedOneRepMax: 175,
+        estimateReliable: true,
+        trainingMax: 200,
+        trainingMaxPercentOfEstimate: 114,
+      },
+    ]);
+  });
+
+  it("flags estimates from very high-rep sets and skips unlogged ones", () => {
+    const base = rows[1];
+    const ex = base.exercises[0];
+    const results = amrapResults([
+      { ...base, exercises: [{ ...ex, sets: [set(1, { isAmrap: true, actualReps: 14, actualWeight: 100 }), set(2, { isAmrap: true })] }] },
+    ]);
+    assert.equal(results.length, 1);
+    assert.equal(results[0].estimateReliable, false);
+  });
+
+  it("states the app's own progression rule", () => {
+    assert.match(describeProgressionRule({ upper: 5, lower: 10 }), /\+5 lb for upper-body.*\+10 lb for lower-body.*drops 10%/);
   });
 });

@@ -51,14 +51,16 @@ export type WizardProps = {
   knownMaxes: Record<string, number>;
   /** Settings only: the plan as it is now. */
   current?: { programKey: string; startDate: string; mainPhaseStarted: boolean };
+  /** Settings only: open at this step (e.g. "weights" from the end-of-cycle card) instead of the review. */
+  initialStep?: "weights";
 };
 
-export function PlanWizard({ mode, initial, defaultTimezone, knownMaxes, current }: WizardProps) {
+export function PlanWizard({ mode, initial, defaultTimezone, knownMaxes, current, initialStep }: WizardProps) {
   const router = useRouter();
   const timezone = useBrowserTimeZone(defaultTimezone);
   const today = todayIn(timezone);
   const [draft, setDraft] = useState<Draft>(initial);
-  const [step, setStep] = useState<StepKey>(mode === "edit" ? "review" : "experience");
+  const [step, setStep] = useState<StepKey>(initialStep ?? (mode === "edit" ? "review" : "experience"));
   const [visited, setVisited] = useState<Set<StepKey>>(() => new Set(mode === "edit" ? STEPS.map((s) => s.key) : ["experience"]));
   const [showErrors, setShowErrors] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});

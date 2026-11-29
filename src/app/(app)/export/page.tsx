@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireUser } from "@/lib/auth/dal";
 import { prisma } from "@/lib/db";
 import { AI_PROMPT } from "@/lib/log/export";
@@ -10,6 +11,8 @@ const SAMPLE = `{
   "date": "2026-11-16",
   "status": "completed",
   "title": "Squat day",
+  "cycle": 2,
+  "week": 1,
   "feeling": "Felt great!",
   "notes": "Slept well. Last set moved fast.",
   "exercises": [
@@ -83,14 +86,50 @@ export default async function ExportPage() {
           <h2 className="text-lg font-semibold text-ink">Asking an AI to review it</h2>
           <CopyButton text={AI_PROMPT} label="Copy prompt" />
         </div>
-        <p className="mt-1 text-sm text-muted">Attach the file and paste this as a starting point:</p>
-        <blockquote className="mt-3 rounded-lg border-l-4 border-accent bg-accent/5 p-3 text-sm leading-6 text-ink">{AI_PROMPT}</blockquote>
+        <p className="mt-1 text-sm text-muted">
+          The file carries these instructions itself, so you can attach it and say &quot;Follow instructionsForAI in the
+          file.&quot; Or paste the full prompt with it. The AI compares your as-many-as-possible sets with your training
+          maxes, reads your ratings and notes, and suggests a training max for each lift for your next cycle.
+        </p>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-medium text-accent">Show the full prompt</summary>
+          <blockquote className="mt-3 max-h-96 overflow-y-auto whitespace-pre-line rounded-lg border-l-4 border-accent bg-accent/5 p-3 text-sm leading-6 text-ink">
+            {AI_PROMPT}
+          </blockquote>
+        </details>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-line bg-surface p-5">
+        <h2 className="text-lg font-semibold text-ink">Using the AI&apos;s answer</h2>
+        <p className="mt-1 text-sm text-muted">
+          The app won&apos;t change anything on the AI&apos;s say-so. You decide, and enter the numbers yourself.
+        </p>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-ink">
+          <li>The AI&apos;s reply ends with a short &quot;Numbers to enter&quot; list: one training max per lift.</li>
+          <li>
+            Open{" "}
+            <Link href="/settings?step=weights" className="font-medium text-accent hover:underline">
+              Settings, Training maxes
+            </Link>
+            , type the new number for each lift you want to change, then choose Review changes and Save changes.
+          </li>
+          <li>
+            Workouts you haven&apos;t done yet are rebuilt with the new numbers, starting with your next one. Finished
+            workouts stay as they were.
+          </li>
+        </ol>
+        <p className="mt-3 text-sm text-muted">
+          The best time is between cycles: the dashboard shows a reminder when a cycle ends. Not sure about a suggestion?
+          Leave the numbers as they are. The app&apos;s own rule (a small raise each cycle, or a 10% drop after missed reps)
+          is a safe default. Never test a one-rep max because an AI suggested it.
+        </p>
       </section>
 
       <section className="mt-6 rounded-2xl border border-line bg-surface p-5">
         <h2 className="text-lg font-semibold text-ink">What a workout looks like in the file</h2>
         <p className="mt-1 text-sm text-muted">
-          The file also has your current plan, training max history and a short explanation of every field.
+          The file also has the AI instructions, your current plan, training max history, a summary of every
+          as-many-as-possible set with an estimated max, and a short explanation of every field.
         </p>
         <pre className="mt-3 overflow-x-auto rounded-lg bg-background p-3 text-xs leading-5 text-ink">{SAMPLE}</pre>
       </section>
