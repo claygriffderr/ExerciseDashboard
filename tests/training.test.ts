@@ -11,6 +11,7 @@ import {
 } from "../src/lib/training/five-three-one";
 import { EXERCISES, getExercise, slotVariants } from "../src/lib/training/exercises";
 import { PROGRAMS, getProgram } from "../src/lib/training/programs";
+import { resolveSettings } from "../src/lib/plan/settings";
 import { lowerTrainingMaxes, progressTrainingMaxes, trainingMaxFromTestSet } from "../src/lib/training/progress";
 import { adviseAfterGap, moveDay, nextTrainingDays, projectSchedule, weekday } from "../src/lib/training/schedule";
 
@@ -149,6 +150,20 @@ describe("programs", () => {
     assert.deepEqual(fsl.sets.map((s) => [s.reps, s.weight]), Array(5).fill([5, 65]));
     assert.equal(build("none").exercises.some((e) => e.section === "SUPPLEMENTAL"), false);
     assert.equal(p.options.find((o) => o.key === "supplementalPercent")?.showWhen?.({ ...p.defaultSettings, supplemental: "fsl" }), false);
+  });
+
+  it("Boring But Big weight: fixed 30% or Wendler's 30/45/60% ramp", () => {
+    const p = getProgram("standard")!;
+    const bbbWeight = (supplementalPercent: number | "ramp", cycle: number) =>
+      p
+        .buildCycle({ settings: { ...p.defaultSettings, supplementalPercent }, trainingMaxes: { ...tms, press: 200 }, gear: DEFAULT_GEAR, cycle })[0]
+        .exercises.find((e) => e.section === "SUPPLEMENTAL")!.sets[0].weight;
+    assert.equal(bbbWeight(0.3, 1), 60);
+    assert.equal(bbbWeight(0.3, 4), 60);
+    assert.deepEqual([1, 2, 3, 6].map((c) => bbbWeight("ramp", c)), [60, 90, 120, 120]);
+    const choices = p.options.find((o) => o.key === "supplementalPercent")!.choices.map((c) => c.value);
+    assert.deepEqual(choices, [0.3, 0.5, 0.6, "ramp"]);
+    assert.equal(resolveSettings(p, { daysPerWeek: 4, variants: p.defaultSettings.variants, options: { supplementalPercent: "ramp" } }).supplementalPercent, "ramp");
   });
 
   it("Boring But Big: 4 sessions a week, deload optional", () => {

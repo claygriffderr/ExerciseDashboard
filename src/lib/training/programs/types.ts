@@ -49,8 +49,11 @@ export type ProgramSettings = {
   waveStyle: WaveStyle;
   /** Extra volume after the main sets: 5×10 (BBB), 5×5 (First Set Last) or none. */
   supplemental: "bbb" | "fsl" | "none";
-  /** Boring But Big weight as a fraction of the training max. */
-  supplementalPercent: number;
+  /**
+   * Boring But Big weight as a fraction of the training max, or "ramp" for
+   * Wendler's newcomer progression (30%, then 45%, then 60% from cycle 3 on).
+   */
+  supplementalPercent: number | "ramp";
   includeDeload: boolean;
   increments: ProgressionIncrements;
   /** Beginner on-ramp: weeks spent learning the lifts before testing. */

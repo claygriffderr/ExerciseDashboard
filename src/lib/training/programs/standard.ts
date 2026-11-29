@@ -2,6 +2,15 @@ import { AMRAP_GOALS, FIRST_SET_PERCENT, STANDARD_INCREMENTS, WAVE, type LiftSlo
 import { mainLiftBlocks, selfLoadedSets, volumeSets } from "./builders";
 import type { PlannedWorkout, ProgramDefinition } from "./types";
 
+/** Wendler's ramp for people new to Boring But Big: 30%, 45%, then 60% from cycle 3 on. */
+export const BBB_RAMP = [0.3, 0.45, 0.6] as const;
+
+/** Boring But Big weight for a cycle, as a fraction of the training max. */
+export function bbbPercent(setting: number | "ramp", cycle: number): number {
+  if (setting !== "ramp") return setting;
+  return BBB_RAMP[Math.min(Math.max(cycle, 1), BBB_RAMP.length) - 1];
+}
+
 /** Wendler's original Boring But Big day order and assistance. */
 const DAYS: { slot: LiftSlot; title: string; accessory: { slug: string; sets: number; reps: number } }[] = [
   { slot: "press", title: "Press day", accessory: { slug: "chin-up", sets: 5, reps: 10 } },
@@ -29,14 +38,14 @@ export const standard531: ProgramDefinition = {
     "Warm-up: 40%, 50% and 60% of your training max.",
     "Main sets follow the wave: 5s week (65/75/85%), 3s week (70/80/90%), 5/3/1 week (75/85/95%), then a light deload week.",
     "The last main set is 'as many reps as possible' with good form, leaving a rep or two in reserve.",
-    "Extra volume, your choice: Boring But Big (5 sets of 10 at 50 to 60%), First Set Last (5 sets of 5 at your first work-set weight), or none.",
+    "Extra volume, your choice: Boring But Big (5 sets of 10 at 30 to 60%), First Set Last (5 sets of 5 at your first work-set weight), or none.",
     "One assistance exercise, as in Wendler's original template: chin-ups, hanging leg raises, dumbbell rows or leg curls.",
     "Sessions take about 45 to 75 minutes.",
   ],
   thingsToKnow: [
     "Last-set targets: about " + AMRAP_GOALS[1] + " reps in the 5s week, " + AMRAP_GOALS[2] + " in the 3s week and " + AMRAP_GOALS[3] + " in the 5/3/1 week.",
     "If you can't get the minimum reps on a last set, lower that lift's training max by 10% and build back up.",
-    "Boring But Big's 5×10 is demanding. Start at 50% and only move to 60% once it feels comfortable. If you're short on time or recovering poorly, First Set Last is the gentler choice.",
+    "Boring But Big's 5×10 is demanding. New to 5×10? Wendler suggests starting at 30% for your first cycle, then working up to 50 or 60% (or pick 'Ramp up' and the app does it for you). If you're short on time or recovering poorly, First Set Last is the gentler choice.",
   ],
   sources: [
     { label: "Jim Wendler, 5/3/1: The Simplest and Most Effective Training System for Raw Strength (2nd ed., 2011)" },
@@ -85,8 +94,18 @@ export const standard531: ProgramDefinition = {
       explanation: "How heavy the 5 sets of 10 are, as a share of your training max.",
       showWhen: (s) => s.supplemental === "bbb",
       choices: [
-        { value: 0.5, label: "50%", explanation: "Wendler's starting point. Still hard by the last set.", recommended: true },
+        {
+          value: 0.3,
+          label: "30%",
+          explanation: "Gentle start. Wendler's advice if 5×10 is new to you: use it for your first cycle, then move up in Settings.",
+        },
+        { value: 0.5, label: "50%", explanation: "Wendler's usual starting point. Still hard by the last set.", recommended: true },
         { value: 0.6, label: "60%", explanation: "For when 50% has started to feel easy." },
+        {
+          value: "ramp",
+          label: "Ramp up: 30%, 45%, then 60%",
+          explanation: "Wendler's plan for newcomers, done for you: cycle 1 at 30%, cycle 2 at 45%, and 60% from cycle 3 on.",
+        },
       ],
     },
     {
@@ -127,7 +146,7 @@ export const standard531: ProgramDefinition = {
               volumeSets({
                 slot: day.slot,
                 exerciseSlug: slug,
-                percent: settings.supplementalPercent,
+                percent: bbbPercent(settings.supplementalPercent, cycle),
                 sets: 5,
                 reps: 10,
                 tms: trainingMaxes,
