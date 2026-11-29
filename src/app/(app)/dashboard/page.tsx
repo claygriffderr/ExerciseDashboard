@@ -4,8 +4,10 @@ import { requireUser } from "@/lib/auth/dal";
 import { WEEKDAY_SHORT } from "@/lib/dates";
 import { projectQueue } from "@/lib/plan/calendar";
 import { relativeDay, workoutLabel } from "@/lib/plan/describe";
+import { pendingCycleReview } from "@/lib/plan/cycle-review";
 import { getActivePlan } from "@/lib/plan/store";
 import { loadCalendarData } from "@/lib/plan/workouts";
+import { CycleReviewCard } from "./cycle-review-card";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -22,11 +24,16 @@ const EXPLORE = [
   },
 ];
 
+const fmtLb = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+const changeLabel = (d: number) => (d === 0 ? "no change" : d > 0 ? `+${fmtLb(d)}` : `−${fmtLb(-d)}`);
+
 export default async function DashboardPage() {
   // Every protected page checks the session itself; layouts alone are not enough.
   const user = await requireUser();
   const plan = await getActivePlan(user.id);
   const data = plan ? await loadCalendarData(user.id, plan) : null;
+  // After the calendar data, which can start the next cycle.
+  const review = plan ? await pendingCycleReview(user.id, plan) : null;
   const upcoming = data ? projectQueue(data).slice(0, 3) : [];
   const next = upcoming[0];
 
@@ -48,6 +55,37 @@ export default async function DashboardPage() {
             Get started
           </Link>
         </section>
+      )}
+
+      {review && (
+        <CycleReviewCard cycleId={review.cycleId}>
+          <h2 className="text-xl font-semibold text-ink">Cycle {review.cycleNumber} is ready</h2>
+          <p className="mt-2 text-muted">Your training maxes were updated automatically:</p>
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink">
+            {review.changes.map((c) => (
+              <li key={c.lift}>
+                <span className="font-medium">{c.lift}</span> {fmtLb(c.to)} lb
+                {c.from !== null && <span className="text-muted"> ({changeLabel(c.to - c.from)})</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 font-medium text-ink">Want a second opinion before you start?</p>
+          <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-muted">
+            <li>
+              Download your history and give it to an AI assistant. The file includes instructions for it.{" "}
+              <Link href="/export" className="font-medium text-accent hover:underline">
+                Go to Export
+              </Link>
+            </li>
+            <li>
+              If it suggests different numbers, enter them before your first workout of this cycle.{" "}
+              <Link href="/settings?step=weights" className="font-medium text-accent hover:underline">
+                Adjust training maxes
+              </Link>
+            </li>
+          </ol>
+          <p className="mt-3 text-sm text-muted">This is optional. If you skip it, the numbers above are used.</p>
+        </CycleReviewCard>
       )}
 
       {plan && (

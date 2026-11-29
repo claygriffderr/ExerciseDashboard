@@ -7,8 +7,9 @@ import { WEEKDAY_NAMES } from "@/lib/dates";
 import { getActivePlan } from "@/lib/plan/store";
 import { EXERCISE_BY_SLUG } from "@/lib/training/exercises";
 import { LIFT_SLOTS } from "@/lib/training/five-three-one";
+import { EXPERIENCE_INFO } from "@/lib/plan/settings";
 import { getProgram } from "@/lib/training/programs";
-import type { ExportInput } from "./export";
+import { describeProgressionRule, type ExportInput } from "./export";
 import { resolveSet, type CustomExerciseInput, type LibraryExercise, type WorkoutLog } from "./schema";
 
 type Tx = Prisma.TransactionClient;
@@ -159,6 +160,7 @@ export async function loadExportInput(userId: string, range: { from: string | nu
       orderBy: [{ performedDate: "asc" }, { sequence: "asc" }],
       include: {
         enrollment: { select: { programKey: true } },
+        cycle: { select: { number: true } },
         exercises: {
           orderBy: { order: "asc" },
           include: {
@@ -168,13 +170,11 @@ export async function loadExportInput(userId: string, range: { from: string | nu
         },
       },
     }),
+    // All of them, not just the range: workouts need the training max in use when they were done.
     prisma.trainingMax.findMany({
-      where: {
-        userId,
-        effectiveDate: { ...(range.from ? { gte: range.from } : {}), ...(range.to ? { lte: range.to } : {}) },
-      },
+      where: { userId },
       orderBy: [{ effectiveDate: "asc" }, { createdAt: "asc" }],
-      select: { effectiveDate: true, trainingMax: true, source: true, exercise: { select: { name: true } } },
+      select: { exerciseId: true, effectiveDate: true, createdAt: true, trainingMax: true, source: true, exercise: { select: { name: true } } },
     }),
     getActivePlan(userId),
   ]);
@@ -188,6 +188,20 @@ export async function loadExportInput(userId: string, range: { from: string | nu
     }
   }
 
+  const inRange = (date: string) => (!range.from || date >= range.from) && (!range.to || date <= range.to);
+  // The training max in use when a workout was finished: the latest one saved before then. New
+  // training maxes for the next cycle are saved just after its last workout, so they don't count.
+  const byCreated = [...tmRows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const tmAt = (exerciseId: string, w: { completedAt: Date | null; performedDate: string | null }) => {
+    let found: number | null = null;
+    for (const t of byCreated) {
+      if (t.exerciseId !== exerciseId) continue;
+      const before = w.completedAt ? t.createdAt <= w.completedAt : !!w.performedDate && t.effectiveDate <= w.performedDate;
+      if (before) found = t.trainingMax;
+    }
+    return found;
+  };
+
   return {
     exportedAt: new Date(),
     from: range.from,
@@ -195,6 +209,10 @@ export async function loadExportInput(userId: string, range: { from: string | nu
     plan: plan
       ? {
           program: plan.program.name,
+          beginnerProgram: plan.program.key === "beginner-onramp",
+          experience: EXPERIENCE_INFO[plan.experienceLevel].label,
+          trainingMaxPercentOfMax: Math.round(plan.settings.trainingMaxPercent * 100),
+          progressionRule: describeProgressionRule(plan.settings.increments),
           startDate: plan.startDate,
           trainingDays: plan.trainingWeekdays.map((d) => WEEKDAY_NAMES[d]),
           choices,
@@ -206,7 +224,7 @@ export async function loadExportInput(userId: string, range: { from: string | nu
           })),
         }
       : null,
-    trainingMaxHistory: tmRows.map((t) => ({
+    trainingMaxHistory: tmRows.filter((t) => inRange(t.effectiveDate)).map((t) => ({
       date: t.effectiveDate,
       exercise: t.exercise.name,
       trainingMax: t.trainingMax,
@@ -218,6 +236,7 @@ export async function loadExportInput(userId: string, range: { from: string | nu
       title: w.title,
       phase: w.phase,
       weekNumber: w.weekNumber,
+      cycle: w.cycle?.number ?? null,
       feeling: w.feeling,
       notes: w.notes,
       programName: w.enrollment ? (getProgram(w.enrollment.programKey)?.name ?? null) : null,
@@ -228,6 +247,7 @@ export async function loadExportInput(userId: string, range: { from: string | nu
         equipment: e.exercise.equipment,
         primaryMuscles: parseMuscles(e.exercise.primaryMuscles).map((m) => MUSCLE_LABELS[m]),
         notes: e.notes,
+        trainingMax: e.section === "MAIN" ? tmAt(e.exerciseId, w) : null,
         sets: e.sets,
       })),
     })),
